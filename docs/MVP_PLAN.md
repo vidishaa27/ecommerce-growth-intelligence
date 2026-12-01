@@ -77,4 +77,4 @@ Goal: natural-language analytics, safely.
 
 Backend-defined analytics tools or SQL templates, never raw LLM-written SQL
 RBAC-aware answers, with "I don't have that data" when it applies
-Rate limiting, audit logs, test coverage on critical flows, and API and setup docs
+Rate limiting, audit logs, test coverage on critical flows, and API and setup docscd 
