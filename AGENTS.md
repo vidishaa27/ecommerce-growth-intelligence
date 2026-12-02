@@ -18,9 +18,12 @@ Full spec is in docs/PRD.md. Read only the sections named in the task.
 - Keep real data, synthetic demo data and model predictions clearly separated.
 
 ## Commands (update as the project grows)
+- Env setup: cp .env.example .env
 - Start everything: docker compose up --build
-- Backend tests: cd backend && npm test
-- AI service tests: cd ai-service && pytest
+- Stop everything: docker compose down
+- Frontend checks: cd frontend && npm test && npm run lint && npm run typecheck && npm run build
+- Backend checks: cd backend && npm test && npm run lint && npm run typecheck && npm run build
+- AI service checks: cd ai-service && ruff check . && pytest
 
 ## Current phase
 MVP 0: Docker Compose foundation. See the MVP plan in docs/MVP_PLAN.md.
