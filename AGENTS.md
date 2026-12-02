@@ -21,9 +21,11 @@ Full spec is in docs/PRD.md. Read only the sections named in the task.
 - Env setup: cp .env.example .env
 - Start everything: docker compose up --build
 - Stop everything: docker compose down
+- Docker config check: docker compose config -q
 - Frontend checks: cd frontend && npm test && npm run lint && npm run typecheck && npm run build
 - Backend checks: cd backend && npm test && npm run lint && npm run typecheck && npm run build
 - AI service checks: cd ai-service && ruff check . && pytest
+- CI workflow: .github/workflows/ci.yml (runs backend, frontend, ai-service, and docker checks on push and pull_request)
 
 ## Current phase
 MVP 0: Docker Compose foundation. See the MVP plan in docs/MVP_PLAN.md.
