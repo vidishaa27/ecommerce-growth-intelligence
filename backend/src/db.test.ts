@@ -1,6 +1,5 @@
 import {
   afterAll,
-  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -43,27 +42,18 @@ describe("truncate guard", () => {
 });
 
 describe("database constraints and relations", () => {
-  const originalDatabaseUrl = process.env.DATABASE_URL;
-
-  beforeAll(() => {
-    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  });
+  const testPrisma = () => getPrisma(process.env.TEST_DATABASE_URL);
 
   beforeEach(async () => {
-    await truncateAllTables(getPrisma());
+    await truncateAllTables(testPrisma());
   });
 
   afterAll(async () => {
     await disconnectPrisma();
-    if (originalDatabaseUrl === undefined) {
-      delete process.env.DATABASE_URL;
-    } else {
-      process.env.DATABASE_URL = originalDatabaseUrl;
-    }
   });
 
   async function seedProductAndCustomer() {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const category = await prisma.category.create({
       data: { name: "Electronics", slug: "electronics" },
     });
@@ -91,7 +81,7 @@ describe("database constraints and relations", () => {
   }
 
   it("rejects negative stock_quantity via CHECK constraint", async () => {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const category = await prisma.category.create({
       data: { name: "Books", slug: "books" },
     });
@@ -111,7 +101,7 @@ describe("database constraints and relations", () => {
   });
 
   it("rejects negative orders.subtotal_paise via CHECK constraint", async () => {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const { customer } = await seedProductAndCustomer();
 
     await expect(
@@ -132,7 +122,7 @@ describe("database constraints and relations", () => {
   });
 
   it("rejects mismatched orders.total_paise != subtotal_paise - discount_paise", async () => {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const { customer } = await seedProductAndCustomer();
 
     await expect(
@@ -153,7 +143,7 @@ describe("database constraints and relations", () => {
   });
 
   it("rejects mismatched order_items.line_total_paise != quantity * unit_price_paise", async () => {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const { product, customer } = await seedProductAndCustomer();
     const order = await prisma.order.create({
       data: {
@@ -183,7 +173,7 @@ describe("database constraints and relations", () => {
   });
 
   it("rejects duplicate product in the same order via UNIQUE(order_id, product_id)", async () => {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const { product, customer } = await seedProductAndCustomer();
     const order = await prisma.order.create({
       data: {
@@ -223,7 +213,7 @@ describe("database constraints and relations", () => {
   });
 
   it("rejects deleting a product that has order items (onDelete: Restrict)", async () => {
-    const prisma = getPrisma();
+    const prisma = testPrisma();
     const { product, customer } = await seedProductAndCustomer();
     const order = await prisma.order.create({
       data: {

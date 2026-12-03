@@ -8,10 +8,10 @@ const globalForPrisma = globalThis as unknown as {
   pool?: pg.Pool;
 };
 
-export function getPrisma(): PrismaClient {
+export function getPrisma(connectionString?: string): PrismaClient {
   if (!globalForPrisma.prisma) {
-    const { DATABASE_URL } = getEnv();
-    const pool = new pg.Pool({ connectionString: DATABASE_URL });
+    const url = connectionString ?? getEnv().DATABASE_URL;
+    const pool = new pg.Pool({ connectionString: url });
     const adapter = new PrismaPg(pool);
     globalForPrisma.pool = pool;
     globalForPrisma.prisma = new PrismaClient({ adapter });
