@@ -24,8 +24,17 @@ Full spec is in docs/PRD.md. Read only the sections named in the task.
 - Docker config check: docker compose config -q
 - Frontend checks: cd frontend && npm test && npm run lint && npm run typecheck && npm run build
 - Backend checks: cd backend && npm test && npm run lint && npm run typecheck && npm run build
+- Backend DB: cd backend && npm run db:generate | npm run db:migrate:dev | npm run db:migrate:deploy
 - AI service checks: cd ai-service && ruff check . && pytest
 - CI workflow: .github/workflows/ci.yml (runs backend, frontend, ai-service, and docker checks on push and pull_request)
 
+## Conventions
+- Money is integer paise everywhere, formatted only in the UI.
+- Success responses are `{ data, meta? }`; errors are `{ error: { code, message, details? } }`.
+- Soft delete via `isActive`, never hard-delete referenced rows.
+- Backend layout: `src/modules/<name>/{routes,service,schemas}.ts`, shared code in `src/lib` and `src/middleware`, env parsed and validated with Zod in `src/config/env.ts`.
+- Zod validation at every API boundary; parameterized queries only; never log passwords or tokens.
+- Conventional commit messages; one branch per task.
+
 ## Current phase
-MVP 0: Docker Compose foundation. See the MVP plan in docs/MVP_PLAN.md.
+MVP 1: Data core and admin basics. See the MVP plan in docs/MVP_PLAN.md.
