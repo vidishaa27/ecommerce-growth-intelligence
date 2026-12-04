@@ -62,8 +62,8 @@ model Customer {
   name         String
   email        String   @unique
   phone        String?
-  city         String
-  state        String
+  city         String?
+  state        String?
   signupDate   DateTime @map("signup_date") @db.Timestamptz(3)
   isActive     Boolean  @default(true) @map("is_active")
   isSynthetic  Boolean  @default(false) @map("is_synthetic")
