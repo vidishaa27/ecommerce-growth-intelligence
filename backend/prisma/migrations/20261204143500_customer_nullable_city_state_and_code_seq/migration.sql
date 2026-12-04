@@ -1,5 +1,5 @@
 -- AlterTable
-ALTER TABLE "customers" ALTER COLUMN "city" DROP NOT NULL,
+ALTER TABLE "customers" ALTER COLUMN "city" DROP NOT NULL;
 ALTER TABLE "customers" ALTER COLUMN "state" DROP NOT NULL;
 
 -- CreateSequence
