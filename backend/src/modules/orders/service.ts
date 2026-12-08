@@ -1,5 +1,6 @@
 import {
   OrderStatus,
+  PaymentMethod,
   PaymentStatus,
   Prisma,
   Role,
@@ -11,6 +12,7 @@ import {
   MAX_ORDER_ITEM_QUANTITY,
   type CreateOrderInput,
   type ListOrdersQuery,
+  type UpdateOrderStatusInput,
 } from "./schemas.js";
 
 const orderSelect = {
@@ -449,3 +451,136 @@ export async function getOrderById(
 
   return mapOrder(order);
 }
+
+const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
+  [OrderStatus.PENDING]: [OrderStatus.CONFIRMED, OrderStatus.CANCELLED],
+  [OrderStatus.CONFIRMED]: [OrderStatus.PROCESSING, OrderStatus.CANCELLED],
+  [OrderStatus.PROCESSING]: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
+  [OrderStatus.SHIPPED]: [OrderStatus.DELIVERED],
+  [OrderStatus.DELIVERED]: [],
+  [OrderStatus.CANCELLED]: [],
+  [OrderStatus.RETURNED]: [],
+};
+
+export async function updateOrderStatus(
+  prisma: PrismaClient,
+  id: string,
+  input: UpdateOrderStatusInput,
+): Promise<OrderResponse> {
+  const targetStatus = input.status;
+
+  const updatedOrder = await prisma.$transaction(async (tx) => {
+    const existing = await tx.order.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        paymentMethod: true,
+        items: {
+          select: {
+            productId: true,
+            quantity: true,
+          },
+          orderBy: {
+            productId: "asc",
+          },
+        },
+        payment: {
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "Order not found");
+    }
+
+    const allowed = ALLOWED_ORDER_TRANSITIONS[existing.status];
+    if (!allowed.includes(targetStatus)) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        `Cannot transition order from ${existing.status} to ${targetStatus}`,
+      );
+    }
+
+    // Compare-and-set prevents concurrent transitions (e.g. double cancel) from applying twice
+    const casResult = await tx.order.updateMany({
+      where: {
+        id,
+        status: existing.status,
+      },
+      data: {
+        status: targetStatus,
+      },
+    });
+
+    if (casResult.count !== 1) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Order status was modified concurrently",
+      );
+    }
+
+    if (targetStatus === OrderStatus.CANCELLED) {
+      for (const item of existing.items) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: {
+            stockQuantity: { increment: item.quantity },
+          },
+        });
+      }
+    }
+
+    if (existing.payment) {
+      if (
+        targetStatus === OrderStatus.CONFIRMED &&
+        existing.paymentMethod !== PaymentMethod.COD
+      ) {
+        await tx.payment.update({
+          where: { id: existing.payment.id },
+          data: {
+            status: PaymentStatus.PAID,
+            paidAt: new Date(),
+          },
+        });
+      } else if (
+        targetStatus === OrderStatus.DELIVERED &&
+        existing.paymentMethod === PaymentMethod.COD
+      ) {
+        await tx.payment.update({
+          where: { id: existing.payment.id },
+          data: {
+            status: PaymentStatus.PAID,
+            paidAt: new Date(),
+          },
+        });
+      } else if (targetStatus === OrderStatus.CANCELLED) {
+        if (existing.payment.status === PaymentStatus.PAID) {
+          await tx.payment.update({
+            where: { id: existing.payment.id },
+            data: { status: PaymentStatus.REFUNDED },
+          });
+        } else if (existing.payment.status === PaymentStatus.PENDING) {
+          await tx.payment.update({
+            where: { id: existing.payment.id },
+            data: { status: PaymentStatus.FAILED },
+          });
+        }
+      }
+    }
+
+    return tx.order.findUniqueOrThrow({
+      where: { id },
+      select: orderSelect,
+    });
+  });
+
+  return mapOrder(updatedOrder);
+}
+

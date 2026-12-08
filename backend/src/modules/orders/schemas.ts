@@ -61,5 +61,12 @@ export const listOrdersQuerySchema = z
     }
   });
 
+export const updateOrderStatusSchema = z
+  .object({
+    status: z.nativeEnum(OrderStatus),
+  })
+  .strict();
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;

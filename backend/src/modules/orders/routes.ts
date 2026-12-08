@@ -6,8 +6,14 @@ import {
   createOrderSchema,
   listOrdersQuerySchema,
   orderIdParamSchema,
+  updateOrderStatusSchema,
 } from "./schemas.js";
-import { createOrder, getOrderById, listOrders } from "./service.js";
+import {
+  createOrder,
+  getOrderById,
+  listOrders,
+  updateOrderStatus,
+} from "./service.js";
 
 export function createOrdersRouter(
   prisma: PrismaClient,
@@ -53,6 +59,22 @@ export function createOrdersRouter(
       try {
         const { id } = orderIdParamSchema.parse(req.params);
         const order = await getOrderById(prisma, id, req.user!);
+        res.status(200).json({ data: order });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.put(
+    "/:id/status",
+    authenticate,
+    requireRole(Role.SUPER_ADMIN, Role.STORE_ADMIN),
+    async (req, res, next) => {
+      try {
+        const { id } = orderIdParamSchema.parse(req.params);
+        const input = updateOrderStatusSchema.parse(req.body);
+        const order = await updateOrderStatus(prisma, id, input);
         res.status(200).json({ data: order });
       } catch (err) {
         next(err);
