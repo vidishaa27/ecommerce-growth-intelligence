@@ -1,0 +1,11 @@
+name: local
+variables:
+  - name: baseUrl
+    value: http://localhost:3000
+    description: ""
+  - name: token
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImZiNmM5NzYzLTZlYjEtNGIyMS05NTA4LWUyNTYzMDI0OTBlNyIsInJvbGUiOiJTVVBFUl9BRE1JTiIsInRva2VuVmVyc2lvbiI6MCwiaWF0IjoxNzk2NzMzMjc5LCJleHAiOjE3OTY3MzY4Nzl9.614g_0BkspUbeFnbXJCaVyguUbD6oCf2GGV1mGUrp_8
+    description: ""
+  - name: customer_token
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjllYmZlNjA0LTMwZDctNGU5MS1iZjU5LTcwZmNjYzA5OTc0NCIsInJvbGUiOiJDVVNUT01FUiIsInRva2VuVmVyc2lvbiI6MCwiaWF0IjoxNzk2NzMzMTQzLCJleHAiOjE3OTY3MzY3NDN9.8Z3b3pt6a7uraR9vxuOb_9MKjIQRke4k9NvOeAQri-M
+    description: ""

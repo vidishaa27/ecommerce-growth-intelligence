@@ -1,0 +1,29 @@
+info:
+  name: Create Order
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/orders"
+  body:
+    type: json
+    data: |-
+      {
+        "items": [
+          {
+            "productId": "981afb90-29f5-4dab-8230-29a4b278e9f9",
+            "quantity": 1
+          }
+        ],
+        "paymentMethod": "UPI",
+        "shippingState": "Madhya Pradesh"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

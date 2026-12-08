@@ -1,0 +1,23 @@
+info:
+  name: Customer Login
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: http://localhost:3000/api/auth/login
+  body:
+    type: json
+    data: |-
+      {
+        "email": "cust@example.com",
+        "password": "a-long-password-1"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,28 @@
+info:
+  name: Create Product
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/products"
+  body:
+    type: json
+    data: |-
+      {
+        "sku": "TEST-001",
+        "name": "Test Headphones",
+        "description": "Demo product",
+        "categoryId": "cf3a11d0-61d0-41fc-85c9-7d26482ed4f2",
+        "pricePaise": 199900,
+        "costPricePaise": 120000,
+        "stockQuantity": 25
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
