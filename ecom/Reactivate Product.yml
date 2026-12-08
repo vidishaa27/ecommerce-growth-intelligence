@@ -1,0 +1,22 @@
+info:
+  name: Reactivate Product
+  type: http
+  seq: 14
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/api/products/a443add8-ccc0-408a-824f-e93ec0dbf3d9"
+  body:
+    type: json
+    data: |-
+      {
+        "isActive": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
