@@ -34,6 +34,8 @@ Full spec is in docs/PRD.md. Read only the sections named in the task.
 - Soft delete via `isActive`, never hard-delete referenced rows.
 - Backend layout: `src/modules/<name>/{routes,service,schemas}.ts`, shared code in `src/lib` and `src/middleware`, env parsed and validated with Zod in `src/config/env.ts`.
 - Zod validation at every API boundary; parameterized queries only; never log passwords or tokens.
+- Time zone rule: store all timestamps in UTC; bucket monthly analytics with `AT TIME ZONE 'Asia/Kolkata'`.
+- Simulated payments: non-COD payments transition to `PAID` (with `paidAt`) when the order is `CONFIRMED`; `COD` payments transition to `PAID` (with `paidAt`) when the order is `DELIVERED`; when an order is `CANCELLED`, `PAID` payments transition to `REFUNDED` and `PENDING` payments transition to `FAILED`.
 - Conventional commit messages; one branch per task.
 
 ## Current phase
