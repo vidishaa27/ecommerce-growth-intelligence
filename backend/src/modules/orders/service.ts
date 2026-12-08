@@ -15,7 +15,7 @@ import {
   type UpdateOrderStatusInput,
 } from "./schemas.js";
 
-const orderSelect = {
+export const orderSelect = {
   id: true,
   orderNumber: true,
   customerId: true,
