@@ -434,10 +434,41 @@ describe("orders API", () => {
         shippingState: "Punjab",
       });
 
-    // Set o1 placedAt to end of day 2026-11-15T23:59:00.000Z
+    // Set o1 to 00:30 IST on 2026-11-15 (2026-11-14T19:00:00.000Z)
+    // and o2 to 23:30 IST on 2026-11-15 (2026-11-15T18:00:00.000Z)
     await prisma.order.update({
       where: { id: o1.body.data.id },
-      data: { placedAt: new Date("2026-11-15T23:59:00.000Z") },
+      data: { placedAt: new Date("2026-11-15T00:30:00.000+05:30") },
+    });
+    await prisma.order.update({
+      where: { id: o2.body.data.id },
+      data: { placedAt: new Date("2026-11-15T23:30:00.000+05:30") },
+    });
+
+    // Outside boundary: 23:30 IST on 2026-11-14 and 00:30 IST on 2026-11-16
+    const oPrev = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${c2.token}`)
+      .send({
+        items: [{ productId: p1.id, quantity: 1 }],
+        paymentMethod: PaymentMethod.UPI,
+        shippingState: "Punjab",
+      });
+    const oNext = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${c2.token}`)
+      .send({
+        items: [{ productId: p1.id, quantity: 1 }],
+        paymentMethod: PaymentMethod.UPI,
+        shippingState: "Punjab",
+      });
+    await prisma.order.update({
+      where: { id: oPrev.body.data.id },
+      data: { placedAt: new Date("2026-11-14T23:30:00.000+05:30") },
+    });
+    await prisma.order.update({
+      where: { id: oNext.body.data.id },
+      data: { placedAt: new Date("2026-11-16T00:30:00.000+05:30") },
     });
 
     // c1 cannot see c2's order
@@ -454,13 +485,27 @@ describe("orders API", () => {
     expect(c1List.body.data).toHaveLength(1);
     expect(c1List.body.data[0].id).toBe(o1.body.data.id);
 
-    // Inclusive date-only 'to' includes 23:59:00.000Z
+    // Date-only from/to uses Asia/Kolkata day boundaries (00:00:00+05:30 to 23:59:59.999+05:30)
     const dateFiltered = await request(app)
       .get("/api/orders?from=2026-11-15&to=2026-11-15")
       .set("Authorization", `Bearer ${adminToken}`);
     expect(dateFiltered.status).toBe(200);
-    expect(dateFiltered.body.data).toHaveLength(1);
-    expect(dateFiltered.body.data[0].id).toBe(o1.body.data.id);
+    const filteredIds = dateFiltered.body.data.map((o: { id: string }) => o.id);
+    expect(filteredIds).toHaveLength(2);
+    expect(filteredIds).toContain(o1.body.data.id);
+    expect(filteredIds).toContain(o2.body.data.id);
+
+    // Full ISO timestamps with an offset are used as given
+    const isoFiltered = await request(app)
+      .get(
+        `/api/orders?from=${encodeURIComponent("2026-11-15T18:00:00.000Z")}&to=${encodeURIComponent("2026-11-15T19:00:00.000Z")}`,
+      )
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(isoFiltered.status).toBe(200);
+    const isoIds = isoFiltered.body.data.map((o: { id: string }) => o.id);
+    expect(isoIds).toHaveLength(2);
+    expect(isoIds).toContain(o2.body.data.id);
+    expect(isoIds).toContain(oNext.body.data.id);
 
     // from > to gives 400
     const badRange = await request(app)
