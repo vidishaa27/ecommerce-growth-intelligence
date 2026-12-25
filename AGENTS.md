@@ -3,7 +3,7 @@
 Full spec is in docs/PRD.md. Read only the sections named in the task.
 
 ## Stack
-- frontend/: React + TypeScript (strict) + Vite + Tailwind + Recharts
+- frontend/: React + TypeScript (strict) + Vite + Tailwind + Recharts + React Router + Zustand + TanStack Query
 - backend/: Node.js + Express + TypeScript (strict) + Prisma + Zod + JWT
 - ai-service/: Python + FastAPI + pandas + scikit-learn + XGBoost
 - PostgreSQL, Redis, Docker Compose, Nginx
