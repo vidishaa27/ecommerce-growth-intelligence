@@ -3,7 +3,9 @@
 !.env.example
 
 backend/src/generated/
+backend/prisma/seed/out/
 .vscode/
 
 backend/src/generated/
+backend/prisma/seed/out/
 .vscode/
