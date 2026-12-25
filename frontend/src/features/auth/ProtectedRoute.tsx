@@ -18,34 +18,26 @@ export function ProtectedRoute() {
   const setUser = useAuthStore((s) => s.setUser);
   const clearAuth = useAuthStore((s) => s.clearAuth);
 
-  const [isValidating, setIsValidating] = useState(Boolean(accessToken));
   const [validatedToken, setValidatedToken] = useState<string | null>(null);
+  const isValidating = Boolean(accessToken) && validatedToken !== accessToken;
 
   useEffect(() => {
-    if (!accessToken) {
-      setIsValidating(false);
-      setValidatedToken(null);
-      return;
-    }
-    if (validatedToken === accessToken) {
-      setIsValidating(false);
+    if (!accessToken || validatedToken === accessToken) {
       return;
     }
 
     let cancelled = false;
-    setIsValidating(true);
 
     apiFetch<ApiSuccessResponse<MeResponse>>("/api/auth/me")
       .then((res) => {
         if (!cancelled) {
           setUser(res.data.user);
           setValidatedToken(accessToken);
-          setIsValidating(false);
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setIsValidating(false);
+          setValidatedToken(accessToken);
         }
       });
 
@@ -80,8 +72,12 @@ export function ProtectedRoute() {
             This app is for staff
           </h1>
           <p className="mt-2 text-sm text-[var(--color-text-muted)]">
-            Signed in as <span className="font-medium text-[var(--color-text)]">{user.email}</span> (CUSTOMER).
-            The customer storefront will be available in a future release.
+            Signed in as{" "}
+            <span className="font-medium text-[var(--color-text)]">
+              {user.email}
+            </span>{" "}
+            (CUSTOMER). The customer storefront will be available in a future
+            release.
           </p>
           <button
             type="button"

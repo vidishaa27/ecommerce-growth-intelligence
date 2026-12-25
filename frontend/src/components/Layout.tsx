@@ -13,7 +13,7 @@ interface SidebarItem {
   to?: string;
 }
 
-export const PRD_SIDEBAR_ITEMS: readonly SidebarItem[] = [
+const PRD_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   { label: "Overview" },
   { label: "Products", section: "products", to: "/products" },
   { label: "Inventory" },
