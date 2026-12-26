@@ -21,6 +21,10 @@ const authEnvSchema = z.object({
 
 const envSchema = authEnvSchema.extend({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+  REDIS_URL: z
+    .string()
+    .url("REDIS_URL must be a valid URL")
+    .optional(),
 });
 
 export type AuthEnv = z.infer<typeof authEnvSchema>;

@@ -6,6 +6,7 @@ import {
   Role,
   type PrismaClient,
 } from "../../generated/prisma/client.js";
+import { bumpAnalyticsCacheVersion } from "../../lib/cache.js";
 import { AppError } from "../../lib/errors.js";
 import type { AuthenticatedUser } from "../../middleware/auth.js";
 import {
@@ -363,7 +364,9 @@ export async function createOrder(
     });
   });
 
-  return mapOrder(createdOrder);
+  const result = mapOrder(createdOrder);
+  await bumpAnalyticsCacheVersion();
+  return result;
 }
 
 export async function listOrders(
@@ -581,6 +584,8 @@ export async function updateOrderStatus(
     });
   });
 
-  return mapOrder(updatedOrder);
+  const result = mapOrder(updatedOrder);
+  await bumpAnalyticsCacheVersion();
+  return result;
 }
 

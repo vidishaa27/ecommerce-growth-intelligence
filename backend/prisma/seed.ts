@@ -5,6 +5,7 @@ import { fakerEN_IN as faker } from "@faker-js/faker";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../src/generated/prisma/client.js";
+import { bumpAnalyticsCacheVersion, closeCache } from "../src/lib/cache.js";
 import { seedCatalog } from "./seed/catalog.js";
 import {
   createPrng,
@@ -165,6 +166,8 @@ export async function runSeed(
     printSeedSummary(txResult.summary);
   }
 
+  await bumpAnalyticsCacheVersion();
+
   return {
     config,
     counts: {
@@ -201,6 +204,7 @@ if (isCliEntry) {
       process.exitCode = 1;
     })
     .finally(async () => {
+      await closeCache();
       await prisma.$disconnect();
       await pool.end();
     });
