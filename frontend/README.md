@@ -19,6 +19,10 @@ npm run build
 npm run preview
 ```
 
+## Auth & Storage Tradeoff
+
+The JWT access token is stored in Zustand and persisted to `sessionStorage` so it survives page refreshes within the same tab without lingering across browser restarts. Because `sessionStorage` is readable by same-origin JavaScript, this trades off XSS resilience compared to an `HttpOnly` cookie; strict CSP headers and avoiding `dangerouslySetInnerHTML` are required in production.
+
 ## Test
 
 ```bash
