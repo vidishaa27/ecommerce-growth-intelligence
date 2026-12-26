@@ -9,6 +9,7 @@ export type Permission =
   | "orders:write"
   | "customers:read"
   | "analytics:read"
+  | "customer-intelligence:read"
   | "campaigns:write"
   | "campaigns:read"
   | "profile:read";
@@ -32,6 +33,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "orders:write",
     "customers:read",
     "analytics:read",
+    "customer-intelligence:read",
     "campaigns:write",
     "campaigns:read",
     "profile:read",
@@ -42,6 +44,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "orders:read",
     "orders:write",
     "customers:read",
+    "analytics:read",
     "profile:read",
   ],
   [Role.DATA_ANALYST]: [
@@ -49,13 +52,14 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "orders:read",
     "customers:read",
     "analytics:read",
+    "customer-intelligence:read",
     "campaigns:read",
     "profile:read",
   ],
   [Role.MARKETING_MANAGER]: [
     "products:read",
     "customers:read",
-    "analytics:read",
+    "customer-intelligence:read",
     "campaigns:write",
     "campaigns:read",
     "profile:read",

@@ -8,6 +8,7 @@ import { createAuthenticate } from "./middleware/auth.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { createRateLimiters } from "./middleware/rateLimit.js";
 import { createAuthRouter } from "./modules/auth/routes.js";
+import { createAnalyticsRouter } from "./modules/analytics/routes.js";
 import { createCategoriesRouter } from "./modules/categories/routes.js";
 import { createCustomersRouter } from "./modules/customers/routes.js";
 import { createOrdersRouter } from "./modules/orders/routes.js";
@@ -49,6 +50,7 @@ export function createApp(options?: CreateAppOptions): express.Express {
   app.use("/api/products", createProductsRouter(prisma, authenticate));
   app.use("/api/orders", createOrdersRouter(prisma, authenticate));
   app.use("/api/customers", createCustomersRouter(prisma, authenticate));
+  app.use("/api/analytics", createAnalyticsRouter(prisma, authenticate));
 
   app.use(errorHandler);
 
