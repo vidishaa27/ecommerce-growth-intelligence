@@ -1,10 +1,17 @@
 import { Router, type RequestHandler } from "express";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { requirePermission } from "../../middleware/auth.js";
-import { resolveAnalyticsParams } from "./query.js";
-import { analyticsQuerySchema } from "./schemas.js";
+import {
+  resolveAnalyticsParams,
+  resolveInventoryParams,
+} from "./query.js";
+import {
+  analyticsQuerySchema,
+  inventoryQuerySchema,
+} from "./schemas.js";
 import {
   getCustomersAnalytics,
+  getInventoryAnalytics,
   getOverviewAnalytics,
   getProductsAnalytics,
   getRevenueAnalytics,
@@ -88,6 +95,21 @@ export function createAnalyticsRouter(
         req.query as Record<string, unknown>,
       );
       const result = await getCustomersAnalytics(prisma, params);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/inventory", async (req, res, next) => {
+    try {
+      const parsed = inventoryQuerySchema.parse(req.query);
+      const params = await resolveInventoryParams(
+        prisma,
+        parsed,
+        req.query as Record<string, unknown>,
+      );
+      const result = await getInventoryAnalytics(prisma, params);
       res.status(200).json(result);
     } catch (err) {
       next(err);

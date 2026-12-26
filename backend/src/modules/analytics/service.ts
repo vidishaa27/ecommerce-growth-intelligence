@@ -23,7 +23,10 @@ import {
   type TimeSeriesBucket,
   type UnavailableKpi,
 } from "./query.js";
-import type { ResolvedAnalyticsParams } from "./schemas.js";
+import type {
+  ResolvedAnalyticsParams,
+  ResolvedInventoryParams,
+} from "./schemas.js";
 
 export interface OverviewResponse {
   data: {
@@ -1433,6 +1436,270 @@ export async function getCustomersAnalytics(
           ...currTotals.sources,
           ...currCustomers.sources,
         ]),
+      },
+    };
+  });
+}
+
+export interface InventoryItemRow {
+  productId: string;
+  sku: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  stockQuantity: number;
+  costPricePaise: number;
+  stockValueAtCostPaise: number;
+}
+
+export interface PaginatedInventoryList {
+  items: InventoryItemRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export interface InventoryResponse {
+  data: {
+    summary: {
+      totalProducts: number;
+      totalUnits: number;
+      totalValueAtCostPaise: number;
+      lowStockCount: number;
+      outOfStockCount: number;
+      threshold: number;
+    };
+    lowStock: PaginatedInventoryList;
+    outOfStock: PaginatedInventoryList;
+    turnoverApproximation: {
+      cogsPaise: number;
+      currentInventoryValuePaise: number;
+      rangeDays: number;
+      annualizedTurnover: number | null;
+      isApproximation: true;
+      note: string;
+    };
+  };
+  meta: AnalyticsMeta;
+}
+
+export async function getInventoryAnalytics(
+  prisma: PrismaClient,
+  params: ResolvedInventoryParams,
+): Promise<InventoryResponse> {
+  const key = await buildAnalyticsCacheKey("inventory", params);
+  return cached(key, ANALYTICS_CACHE_TTL_SECONDS, async () => {
+    const snapshotAt = new Date().toISOString();
+    const catFilterSql = params.categoryId
+      ? Prisma.sql`AND p.category_id = ${params.categoryId}::uuid`
+      : Prisma.empty;
+    const prodFilterSql = params.productId
+      ? Prisma.sql`AND p.id = ${params.productId}::uuid`
+      : Prisma.empty;
+    const offset = (params.page - 1) * params.pageSize;
+
+    const excludedSql = buildExcludedStatusesSql("o");
+    const orderDsSql = buildOrderDataSourceSql(params.dataSource, "o");
+
+    const summaryPromise = prisma.$queryRaw<
+      Array<{
+        total_products: bigint;
+        total_units: bigint;
+        total_value_paise: bigint;
+        low_stock_count: bigint;
+        out_of_stock_count: bigint;
+      }>
+    >`
+      SELECT
+        COUNT(*)::bigint AS total_products,
+        COALESCE(SUM(p.stock_quantity), 0)::bigint AS total_units,
+        COALESCE(SUM(p.stock_quantity::bigint * p.cost_price_paise::bigint), 0)::bigint AS total_value_paise,
+        COUNT(*) FILTER (WHERE p.stock_quantity > 0 AND p.stock_quantity <= ${params.threshold})::bigint AS low_stock_count,
+        COUNT(*) FILTER (WHERE p.stock_quantity = 0)::bigint AS out_of_stock_count
+      FROM products p
+      WHERE p.is_active = true
+        ${catFilterSql}
+        ${prodFilterSql}
+    `;
+
+    const lowStockPromise = prisma.$queryRaw<
+      Array<{
+        product_id: string;
+        sku: string;
+        name: string;
+        category_id: string;
+        category_name: string;
+        stock_quantity: number;
+        cost_price_paise: number;
+        stock_value_paise: bigint;
+      }>
+    >`
+      SELECT
+        p.id AS product_id,
+        p.sku,
+        p.name,
+        c.id AS category_id,
+        c.name AS category_name,
+        p.stock_quantity,
+        p.cost_price_paise,
+        (p.stock_quantity::bigint * p.cost_price_paise::bigint)::bigint AS stock_value_paise
+      FROM products p
+      JOIN categories c ON c.id = p.category_id
+      WHERE p.is_active = true
+        AND p.stock_quantity > 0
+        AND p.stock_quantity <= ${params.threshold}
+        ${catFilterSql}
+        ${prodFilterSql}
+      ORDER BY p.stock_quantity ASC, p.id ASC
+      LIMIT ${params.pageSize}
+      OFFSET ${offset}
+    `;
+
+    const outOfStockPromise = prisma.$queryRaw<
+      Array<{
+        product_id: string;
+        sku: string;
+        name: string;
+        category_id: string;
+        category_name: string;
+        stock_quantity: number;
+        cost_price_paise: number;
+        stock_value_paise: bigint;
+      }>
+    >`
+      SELECT
+        p.id AS product_id,
+        p.sku,
+        p.name,
+        c.id AS category_id,
+        c.name AS category_name,
+        p.stock_quantity,
+        p.cost_price_paise,
+        (p.stock_quantity::bigint * p.cost_price_paise::bigint)::bigint AS stock_value_paise
+      FROM products p
+      JOIN categories c ON c.id = p.category_id
+      WHERE p.is_active = true
+        AND p.stock_quantity = 0
+        ${catFilterSql}
+        ${prodFilterSql}
+      ORDER BY p.id ASC
+      LIMIT ${params.pageSize}
+      OFFSET ${offset}
+    `;
+
+    const cogsPromise = prisma.$queryRaw<Array<{ cogs_paise: bigint }>>`
+      SELECT
+        COALESCE(SUM(oi.quantity::bigint * p.cost_price_paise::bigint), 0)::bigint AS cogs_paise
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      JOIN products p ON p.id = oi.product_id
+      WHERE ${excludedSql}
+        AND o.placed_at >= ${params.from}
+        AND o.placed_at < ${params.toExclusive}
+        ${orderDsSql}
+        ${catFilterSql}
+        ${prodFilterSql}
+    `;
+
+    const cogsSourcesPromise = prisma.$queryRaw<Array<{ is_synthetic: boolean }>>`
+      SELECT DISTINCT o.is_synthetic
+      FROM order_items oi
+      JOIN orders o ON o.id = oi.order_id
+      JOIN products p ON p.id = oi.product_id
+      WHERE ${excludedSql}
+        AND o.placed_at >= ${params.from}
+        AND o.placed_at < ${params.toExclusive}
+        ${orderDsSql}
+        ${catFilterSql}
+        ${prodFilterSql}
+    `;
+
+    const [summaryRows, lowStockRows, outOfStockRows, cogsRows, cogsSources] =
+      await Promise.all([
+        summaryPromise,
+        lowStockPromise,
+        outOfStockPromise,
+        cogsPromise,
+        cogsSourcesPromise,
+      ]);
+
+    const s = summaryRows[0];
+    const totalProducts = toNumber(s?.total_products);
+    const totalUnits = toNumber(s?.total_units);
+    const totalValueAtCostPaise = toNumber(s?.total_value_paise);
+    const lowStockCount = toNumber(s?.low_stock_count);
+    const outOfStockCount = toNumber(s?.out_of_stock_count);
+    const cogsPaise = toNumber(cogsRows[0]?.cogs_paise);
+
+    const rangeDays =
+      (params.toExclusive.getTime() - params.from.getTime()) / 86_400_000;
+    const annualizedTurnover =
+      totalValueAtCostPaise === 0
+        ? null
+        : Number(
+            ((cogsPaise / totalValueAtCostPaise) * (365 / rangeDays)).toFixed(
+              2,
+            ),
+          );
+
+    const mapItem = (r: {
+      product_id: string;
+      sku: string;
+      name: string;
+      category_id: string;
+      category_name: string;
+      stock_quantity: number;
+      cost_price_paise: number;
+      stock_value_paise: bigint;
+    }): InventoryItemRow => ({
+      productId: r.product_id,
+      sku: r.sku,
+      name: r.name,
+      categoryId: r.category_id,
+      categoryName: r.category_name,
+      stockQuantity: r.stock_quantity,
+      costPricePaise: r.cost_price_paise,
+      stockValueAtCostPaise: toNumber(r.stock_value_paise),
+    });
+
+    return {
+      data: {
+        summary: {
+          totalProducts,
+          totalUnits,
+          totalValueAtCostPaise,
+          lowStockCount,
+          outOfStockCount,
+          threshold: params.threshold,
+        },
+        lowStock: {
+          items: lowStockRows.map(mapItem),
+          total: lowStockCount,
+          page: params.page,
+          pageSize: params.pageSize,
+          totalPages: Math.ceil(lowStockCount / params.pageSize),
+        },
+        outOfStock: {
+          items: outOfStockRows.map(mapItem),
+          total: outOfStockCount,
+          page: params.page,
+          pageSize: params.pageSize,
+          totalPages: Math.ceil(outOfStockCount / params.pageSize),
+        },
+        turnoverApproximation: {
+          cogsPaise,
+          currentInventoryValuePaise: totalValueAtCostPaise,
+          rangeDays,
+          annualizedTurnover,
+          isApproximation: true,
+          note: "Approximation using current product costPricePaise and current stockQuantity snapshot rather than historical inventory ledger values.",
+        },
+      },
+      meta: {
+        asOf: params.asOf,
+        dataSources: collectDataSources(cogsSources.map((r) => r.is_synthetic)),
+        snapshotAt,
       },
     };
   });
