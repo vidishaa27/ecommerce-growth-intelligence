@@ -422,7 +422,7 @@ export async function getRevenueAnalytics(
           bounds AS (
             SELECT
               date_trunc(${truncSql}, ${params.from} AT TIME ZONE 'Asia/Kolkata') AS start_ist,
-              date_trunc(${truncSql}, (${params.toExclusive} - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
+              date_trunc(${truncSql}, (${params.toExclusive}::timestamptz - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
           ),
           buckets AS (
             SELECT
@@ -457,7 +457,7 @@ export async function getRevenueAnalytics(
           WITH bounds AS (
             SELECT
               date_trunc(${truncSql}, ${params.from} AT TIME ZONE 'Asia/Kolkata') AS start_ist,
-              date_trunc(${truncSql}, (${params.toExclusive} - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
+              date_trunc(${truncSql}, (${params.toExclusive}::timestamptz - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
           ),
           buckets AS (
             SELECT
@@ -700,7 +700,7 @@ export async function getSalesAnalytics(
           bounds AS (
             SELECT
               date_trunc(${truncSql}, ${params.from} AT TIME ZONE 'Asia/Kolkata') AS start_ist,
-              date_trunc(${truncSql}, (${params.toExclusive} - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
+              date_trunc(${truncSql}, (${params.toExclusive}::timestamptz - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
           ),
           buckets AS (
             SELECT
@@ -735,7 +735,7 @@ export async function getSalesAnalytics(
           WITH bounds AS (
             SELECT
               date_trunc(${truncSql}, ${params.from} AT TIME ZONE 'Asia/Kolkata') AS start_ist,
-              date_trunc(${truncSql}, (${params.toExclusive} - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
+              date_trunc(${truncSql}, (${params.toExclusive}::timestamptz - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
           ),
           buckets AS (
             SELECT
@@ -1276,7 +1276,7 @@ export async function getCustomersAnalytics(
       WITH bounds AS (
         SELECT
           date_trunc(${truncSql}, ${params.from} AT TIME ZONE 'Asia/Kolkata') AS start_ist,
-          date_trunc(${truncSql}, (${params.toExclusive} - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
+          date_trunc(${truncSql}, (${params.toExclusive}::timestamptz - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
       ),
       buckets AS (
         SELECT
@@ -1332,7 +1332,7 @@ export async function getCustomersAnalytics(
       WITH bounds AS (
         SELECT
           date_trunc(${truncSql}, ${params.from} AT TIME ZONE 'Asia/Kolkata') AS start_ist,
-          date_trunc(${truncSql}, (${params.toExclusive} - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
+          date_trunc(${truncSql}, (${params.toExclusive}::timestamptz - INTERVAL '1 microsecond') AT TIME ZONE 'Asia/Kolkata') AS end_ist
       ),
       buckets AS (
         SELECT
