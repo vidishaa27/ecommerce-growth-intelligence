@@ -39,4 +39,4 @@ Full spec is in docs/PRD.md. Read only the sections named in the task.
 - Conventional commit messages; one branch per task.
 
 ## Current phase
-MVP 2: Analytics and customer intelligence. See the MVP plan in docs/MVP_PLAN.md, metric definitions in docs/METRICS.md, and benchmark notes in docs/PERFORMANCE.md.
+MVP 1: Data core and admin basics. See the MVP plan in docs/MVP_PLAN.md.
