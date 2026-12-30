@@ -1,6 +1,5 @@
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import { Role } from "../../generated/prisma/enums.js";
-import { bumpAnalyticsCacheVersion } from "../../lib/cache.js";
 import { AppError } from "../../lib/errors.js";
 import { signAccessToken } from "./jwt.js";
 import { hashPassword, verifyPassword } from "./password.js";
@@ -12,7 +11,7 @@ export async function registerCustomer(
 ) {
   const passwordHash = await hashPassword(input.password);
 
-  const registered = await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
     const seqRows = await tx.$queryRaw<Array<{ nextval: bigint }>>`
       SELECT nextval('customer_code_seq')
     `;
@@ -60,9 +59,6 @@ export async function registerCustomer(
 
     return { user, customer };
   });
-
-  await bumpAnalyticsCacheVersion();
-  return registered;
 }
 
 export async function loginUser(prisma: PrismaClient, input: LoginInput) {
