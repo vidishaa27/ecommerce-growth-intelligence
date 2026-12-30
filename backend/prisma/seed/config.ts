@@ -62,6 +62,12 @@ const seedEnvSchema = z.object({
   SEED_STAFF_PASSWORD: z
     .string({ error: "SEED_STAFF_PASSWORD is required" })
     .min(10, "SEED_STAFF_PASSWORD must be at least 10 characters"),
+  SEED_TX_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(10_000)
+    .max(3_600_000)
+    .default(120_000),
 });
 
 export interface SeedConfig {
@@ -72,6 +78,7 @@ export interface SeedConfig {
   startDate: Date;
   months: number;
   staffPassword: string;
+  txTimeoutMs: number;
 }
 
 export function parseSeedConfig(
@@ -99,6 +106,7 @@ export function parseSeedConfig(
     startDate,
     months: parsed.SEED_MONTHS,
     staffPassword: parsed.SEED_STAFF_PASSWORD,
+    txTimeoutMs: parsed.SEED_TX_TIMEOUT_MS,
   };
 }
 

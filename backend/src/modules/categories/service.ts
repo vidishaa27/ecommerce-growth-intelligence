@@ -1,4 +1,5 @@
 import { Prisma, type Category, type PrismaClient } from "../../generated/prisma/client.js";
+import { bumpAnalyticsCacheVersion } from "../../lib/cache.js";
 import { AppError } from "../../lib/errors.js";
 import type { CreateCategoryInput, UpdateCategoryInput } from "./schemas.js";
 
@@ -78,7 +79,9 @@ export async function createCategory(
         slug,
       },
     });
-    return mapCategory(category);
+    const result = mapCategory(category);
+    await bumpAnalyticsCacheVersion();
+    return result;
   } catch (err) {
     handleCategoryUniqueError(err);
   }
@@ -102,7 +105,9 @@ export async function updateCategory(
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
       },
     });
-    return mapCategory(updated);
+    const result = mapCategory(updated);
+    await bumpAnalyticsCacheVersion();
+    return result;
   } catch (err) {
     handleCategoryUniqueError(err);
   }

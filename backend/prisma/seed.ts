@@ -5,6 +5,7 @@ import { fakerEN_IN as faker } from "@faker-js/faker";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { PrismaClient } from "../src/generated/prisma/client.js";
+import { bumpAnalyticsCacheVersion, closeCache } from "../src/lib/cache.js";
 import { seedCatalog } from "./seed/catalog.js";
 import {
   createPrng,
@@ -61,16 +62,22 @@ export async function runSeed(
     );
   }
 
+  const phaseTimings: Record<string, number> = {};
   const txResult = await prismaClient.$transaction(
     async (tx) => {
+      let t0 = performance.now();
       await clearSyntheticData(tx);
+      phaseTimings.clearSyntheticData = Math.round(performance.now() - t0);
 
+      t0 = performance.now();
       const { categoryCount, products } = await seedCatalog(tx, rng);
       const { staffCount, demoUserIds } = await seedStaffAndDemoUsers(
         tx,
         config.staffPassword,
       );
+      phaseTimings.catalogAndUsers = Math.round(performance.now() - t0);
 
+      t0 = performance.now();
       const customerCodes = await allocateCustomerCodes(
         tx,
         config.customerCount,
@@ -87,7 +94,9 @@ export async function runSeed(
       for (let i = 0; i < orders.length; i++) {
         orders[i].orderNumber = orderNumbers[i];
       }
+      phaseTimings.planAndGenerate = Math.round(performance.now() - t0);
 
+      t0 = performance.now();
       await persistCustomersAndOrders(
         tx,
         customers,
@@ -95,13 +104,18 @@ export async function runSeed(
         orderItems,
         payments,
       );
+      phaseTimings.persistCustomersAndOrders = Math.round(
+        performance.now() - t0,
+      );
 
+      t0 = performance.now();
       const customerGroupMap = new Map(
         customers.map((c) => [c.id, c.archetype]),
       );
 
       await validateSeededData(tx, config.endDate, customerGroupMap);
       const summary = await buildSeedSummary(tx, config.endDate);
+      phaseTimings.validateAndSummary = Math.round(performance.now() - t0);
 
       return {
         categoryCount,
@@ -115,8 +129,12 @@ export async function runSeed(
         summary,
       };
     },
-    { maxWait: 30_000, timeout: 120_000 },
+    { maxWait: 30_000, timeout: config.txTimeoutMs },
   );
+
+  if (!options.silent) {
+    console.log("Seed phase timings (ms):", phaseTimings);
+  }
 
   const customersPerGroup: Record<CustomerArchetype, number> = {
     CHAMPIONS: 0,
@@ -165,6 +183,8 @@ export async function runSeed(
     printSeedSummary(txResult.summary);
   }
 
+  await bumpAnalyticsCacheVersion();
+
   return {
     config,
     counts: {
@@ -201,6 +221,7 @@ if (isCliEntry) {
       process.exitCode = 1;
     })
     .finally(async () => {
+      await closeCache();
       await prisma.$disconnect();
       await pool.end();
     });
