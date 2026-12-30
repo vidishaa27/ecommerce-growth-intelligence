@@ -3,6 +3,7 @@ import {
   Role,
   type PrismaClient,
 } from "../../generated/prisma/client.js";
+import { bumpAnalyticsCacheVersion } from "../../lib/cache.js";
 import { AppError } from "../../lib/errors.js";
 import type {
   CreateProductInput,
@@ -242,7 +243,9 @@ export async function createProduct(
       select: productWithCategorySelect,
     });
 
-    return mapProduct(product, role);
+    const result = mapProduct(product, role);
+    await bumpAnalyticsCacheVersion();
+    return result;
   } catch (err) {
     handleProductUniqueError(err);
   }
@@ -301,7 +304,9 @@ export async function updateProduct(
       select: productWithCategorySelect,
     });
 
-    return mapProduct(updated, role);
+    const result = mapProduct(updated, role);
+    await bumpAnalyticsCacheVersion();
+    return result;
   } catch (err) {
     handleProductUniqueError(err);
   }
@@ -324,4 +329,5 @@ export async function softDeleteProduct(
     where: { id },
     data: { isActive: false },
   });
+  await bumpAnalyticsCacheVersion();
 }

@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import type { PrismaClient, Role } from "../generated/prisma/client.js";
 import { AppError } from "../lib/errors.js";
+import { hasPermission, type Permission } from "../modules/auth/permissions.js";
 import { verifyAccessToken } from "../modules/auth/jwt.js";
 
 export interface AuthenticatedUser {
@@ -72,6 +73,22 @@ export function requireRole(...roles: Role[]): RequestHandler {
     }
 
     if (!roles.includes(req.user.role)) {
+      next(new AppError(403, "FORBIDDEN", "Insufficient permissions"));
+      return;
+    }
+
+    next();
+  };
+}
+
+export function requirePermission(permission: Permission): RequestHandler {
+  return (req, _res, next) => {
+    if (!req.user) {
+      next(new AppError(401, "UNAUTHORIZED", "Authentication required"));
+      return;
+    }
+
+    if (!hasPermission(req.user.role, permission)) {
       next(new AppError(403, "FORBIDDEN", "Insufficient permissions"));
       return;
     }

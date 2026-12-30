@@ -1,6 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
-import { getEnv } from "../config/env.js";
+import { getEnv, parsePoolEnv } from "../config/env.js";
 import { PrismaClient } from "../generated/prisma/client.js";
 
 const globalForPrisma = globalThis as unknown as {
@@ -11,7 +11,12 @@ const globalForPrisma = globalThis as unknown as {
 export function getPrisma(connectionString?: string): PrismaClient {
   if (!globalForPrisma.prisma) {
     const url = connectionString ?? getEnv().DATABASE_URL;
-    const pool = new pg.Pool({ connectionString: url });
+    const poolConfig = parsePoolEnv();
+    const pool = new pg.Pool({
+      connectionString: url,
+      max: poolConfig.DB_POOL_MAX,
+      connectionTimeoutMillis: poolConfig.DB_POOL_CONNECTION_TIMEOUT_MS,
+    });
     const adapter = new PrismaPg(pool);
     globalForPrisma.pool = pool;
     globalForPrisma.prisma = new PrismaClient({ adapter });
