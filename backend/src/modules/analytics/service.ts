@@ -270,32 +270,30 @@ export async function getOverviewAnalytics(
     const rangeMs = params.toExclusive.getTime() - params.from.getTime();
     const prevPrevFrom = new Date(params.prevFrom.getTime() - rangeMs);
 
-    const [currTotals, prevTotals] = await Promise.all([
-      queryOrderTotals(prisma, params.from, params.toExclusive, params),
-      queryOrderTotals(prisma, params.prevFrom, params.prevToExclusive, params),
-    ]);
-
-    const revenue: KpiComparison = {
-      value: currTotals.revenuePaise,
-      previousValue: prevTotals.revenuePaise,
-      deltaPct: computeDeltaPct(currTotals.revenuePaise, prevTotals.revenuePaise),
-    };
-
-    const orders: KpiComparison = {
-      value: currTotals.orders,
-      previousValue: prevTotals.orders,
-      deltaPct: computeDeltaPct(currTotals.orders, prevTotals.orders),
-    };
-
     if (hasItemFilter) {
+      const [currTotals, prevTotals] = await Promise.all([
+        queryOrderTotals(prisma, params.from, params.toExclusive, params),
+        queryOrderTotals(prisma, params.prevFrom, params.prevToExclusive, params),
+      ]);
       const unavailable: UnavailableKpi = {
         available: false,
         reason: UNAVAILABLE_REASONS.filteredByCategoryOrProduct,
       };
       return {
         data: {
-          revenue,
-          orders,
+          revenue: {
+            value: currTotals.revenuePaise,
+            previousValue: prevTotals.revenuePaise,
+            deltaPct: computeDeltaPct(
+              currTotals.revenuePaise,
+              prevTotals.revenuePaise,
+            ),
+          },
+          orders: {
+            value: currTotals.orders,
+            previousValue: prevTotals.orders,
+            deltaPct: computeDeltaPct(currTotals.orders, prevTotals.orders),
+          },
           customers: unavailable,
           aov: unavailable,
           repeatPurchaseRate: unavailable,
@@ -317,6 +315,8 @@ export async function getOverviewAnalytics(
     }
 
     const [
+      currTotals,
+      prevTotals,
       currCustomers,
       prevCustomers,
       currRepeat,
@@ -324,6 +324,8 @@ export async function getOverviewAnalytics(
       currRetention,
       prevRetention,
     ] = await Promise.all([
+      queryOrderTotals(prisma, params.from, params.toExclusive, params),
+      queryOrderTotals(prisma, params.prevFrom, params.prevToExclusive, params),
       queryTotalCustomersAsOf(prisma, params.toExclusive, params),
       queryTotalCustomersAsOf(prisma, params.from, params),
       queryRepeatPurchaseRateAsOf(prisma, params.toExclusive, params),
@@ -343,6 +345,18 @@ export async function getOverviewAnalytics(
         params,
       ),
     ]);
+
+    const revenue: KpiComparison = {
+      value: currTotals.revenuePaise,
+      previousValue: prevTotals.revenuePaise,
+      deltaPct: computeDeltaPct(currTotals.revenuePaise, prevTotals.revenuePaise),
+    };
+
+    const orders: KpiComparison = {
+      value: currTotals.orders,
+      previousValue: prevTotals.orders,
+      deltaPct: computeDeltaPct(currTotals.orders, prevTotals.orders),
+    };
 
     const allSources = [...currTotals.sources, ...currCustomers.sources];
 
