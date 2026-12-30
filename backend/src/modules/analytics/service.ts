@@ -28,6 +28,27 @@ import type {
   ResolvedInventoryParams,
 } from "./schemas.js";
 
+const MAX_QUERY_CONCURRENCY = 4;
+
+async function runBounded<T extends readonly (() => Promise<unknown>)[]>(
+  tasks: T,
+  limit = MAX_QUERY_CONCURRENCY,
+): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const results = new Array<unknown>(tasks.length);
+  let nextIndex = 0;
+
+  async function worker(): Promise<void> {
+    while (nextIndex < tasks.length) {
+      const current = nextIndex++;
+      results[current] = await tasks[current]();
+    }
+  }
+
+  const workerCount = Math.min(limit, tasks.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
+}
+
 export interface OverviewResponse {
   data: {
     revenue: KpiComparison;
@@ -323,28 +344,36 @@ export async function getOverviewAnalytics(
       prevRepeat,
       currRetention,
       prevRetention,
-    ] = await Promise.all([
-      queryOrderTotals(prisma, params.from, params.toExclusive, params),
-      queryOrderTotals(prisma, params.prevFrom, params.prevToExclusive, params),
-      queryTotalCustomersAsOf(prisma, params.toExclusive, params),
-      queryTotalCustomersAsOf(prisma, params.from, params),
-      queryRepeatPurchaseRateAsOf(prisma, params.toExclusive, params),
-      queryRepeatPurchaseRateAsOf(prisma, params.from, params),
-      queryPeriodRetention(
-        prisma,
-        params.prevFrom,
-        params.from,
-        params.toExclusive,
-        params,
-      ),
-      queryPeriodRetention(
-        prisma,
-        prevPrevFrom,
-        params.prevFrom,
-        params.prevToExclusive,
-        params,
-      ),
-    ]);
+    ] = await runBounded([
+      () => queryOrderTotals(prisma, params.from, params.toExclusive, params),
+      () =>
+        queryOrderTotals(
+          prisma,
+          params.prevFrom,
+          params.prevToExclusive,
+          params,
+        ),
+      () => queryTotalCustomersAsOf(prisma, params.toExclusive, params),
+      () => queryTotalCustomersAsOf(prisma, params.from, params),
+      () => queryRepeatPurchaseRateAsOf(prisma, params.toExclusive, params),
+      () => queryRepeatPurchaseRateAsOf(prisma, params.from, params),
+      () =>
+        queryPeriodRetention(
+          prisma,
+          params.prevFrom,
+          params.from,
+          params.toExclusive,
+          params,
+        ),
+      () =>
+        queryPeriodRetention(
+          prisma,
+          prevPrevFrom,
+          params.prevFrom,
+          params.prevToExclusive,
+          params,
+        ),
+    ] as const);
 
     const revenue: KpiComparison = {
       value: currTotals.revenuePaise,
@@ -424,8 +453,9 @@ export async function getRevenueAnalytics(
       params.dataSource,
     );
 
-    const seriesPromise = hasItemFilter
-      ? prisma.$queryRaw<
+    const seriesPromise = () =>
+      hasItemFilter
+        ? prisma.$queryRaw<
           Array<{
             bucket_start: Date;
             bucket_end: Date;
@@ -499,7 +529,8 @@ export async function getRevenueAnalytics(
           ORDER BY b.bucket_start ASC
         `;
 
-    const byCategoryPromise = prisma.$queryRaw<
+    const byCategoryPromise = () =>
+      prisma.$queryRaw<
       Array<{
         category_id: string;
         category_name: string;
@@ -519,7 +550,8 @@ export async function getRevenueAnalytics(
       ORDER BY revenue_paise DESC, c.id ASC
     `;
 
-    const topProductsPromise = prisma.$queryRaw<
+    const topProductsPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -550,13 +582,19 @@ export async function getRevenueAnalytics(
     `;
 
     const [currTotals, prevTotals, seriesRows, categoryRows, productRows] =
-      await Promise.all([
-        queryOrderTotals(prisma, params.from, params.toExclusive, params),
-        queryOrderTotals(prisma, params.prevFrom, params.prevToExclusive, params),
-        seriesPromise,
-        byCategoryPromise,
-        topProductsPromise,
-      ]);
+      await runBounded([
+        () => queryOrderTotals(prisma, params.from, params.toExclusive, params),
+        () =>
+          queryOrderTotals(
+            prisma,
+            params.prevFrom,
+            params.prevToExclusive,
+            params,
+          ),
+        () => seriesPromise(),
+        () => byCategoryPromise(),
+        () => topProductsPromise(),
+      ] as const);
 
     const series: RevenueSeriesPoint[] = seriesRows.map((row) => ({
       bucketStart: row.bucket_start.toISOString(),
@@ -702,8 +740,9 @@ export async function getSalesAnalytics(
     const excludedSql = buildExcludedStatusesSql("o");
     const dsSql = buildOrderDataSourceSql(params.dataSource, "o");
 
-    const seriesPromise = hasItemFilter
-      ? prisma.$queryRaw<
+    const seriesPromise = () =>
+      hasItemFilter
+        ? prisma.$queryRaw<
           Array<{
             bucket_start: Date;
             bucket_end: Date;
@@ -777,7 +816,8 @@ export async function getSalesAnalytics(
           ORDER BY b.bucket_start ASC
         `;
 
-    const topProductsPromise = prisma.$queryRaw<
+    const topProductsPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -807,7 +847,8 @@ export async function getSalesAnalytics(
       LIMIT 10
     `;
 
-    const byCategoryPromise = prisma.$queryRaw<
+    const byCategoryPromise = () =>
+      prisma.$queryRaw<
       Array<{
         category_id: string;
         category_name: string;
@@ -831,8 +872,9 @@ export async function getSalesAnalytics(
       ORDER BY revenue_paise DESC, c.id ASC
     `;
 
-    const byStatePromise = hasItemFilter
-      ? prisma.$queryRaw<
+    const byStatePromise = () =>
+      hasItemFilter
+        ? prisma.$queryRaw<
           Array<{
             shipping_state: string;
             orders: bigint;
@@ -871,8 +913,9 @@ export async function getSalesAnalytics(
           ORDER BY revenue_paise DESC, o.shipping_state ASC
         `;
 
-    const byPaymentPromise = hasItemFilter
-      ? prisma.$queryRaw<
+    const byPaymentPromise = () =>
+      hasItemFilter
+        ? prisma.$queryRaw<
           Array<{
             payment_method: string;
             orders: bigint;
@@ -918,14 +961,14 @@ export async function getSalesAnalytics(
       categoryRows,
       stateRows,
       paymentRows,
-    ] = await Promise.all([
-      queryOrderTotals(prisma, params.from, params.toExclusive, params),
-      seriesPromise,
-      topProductsPromise,
-      byCategoryPromise,
-      byStatePromise,
-      byPaymentPromise,
-    ]);
+    ] = await runBounded([
+      () => queryOrderTotals(prisma, params.from, params.toExclusive, params),
+      () => seriesPromise(),
+      () => topProductsPromise(),
+      () => byCategoryPromise(),
+      () => byStatePromise(),
+      () => byPaymentPromise(),
+    ] as const);
 
     return {
       data: {
@@ -1002,7 +1045,8 @@ export async function getProductsAnalytics(
       : Prisma.empty;
     void productFilterSql;
 
-    const topByUnitsPromise = prisma.$queryRaw<
+    const topByUnitsPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1034,7 +1078,8 @@ export async function getProductsAnalytics(
       LIMIT 10
     `;
 
-    const topByRevenuePromise = prisma.$queryRaw<
+    const topByRevenuePromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1066,7 +1111,8 @@ export async function getProductsAnalytics(
       LIMIT 10
     `;
 
-    const lowByUnitsPromise = prisma.$queryRaw<
+    const lowByUnitsPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1107,7 +1153,8 @@ export async function getProductsAnalytics(
       LIMIT 10
     `;
 
-    const lowByRevenuePromise = prisma.$queryRaw<
+    const lowByRevenuePromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1148,7 +1195,8 @@ export async function getProductsAnalytics(
       LIMIT 10
     `;
 
-    const frequentPromise = prisma.$queryRaw<
+    const frequentPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1189,14 +1237,14 @@ export async function getProductsAnalytics(
       lowUnitsRows,
       lowRevRows,
       frequentRows,
-    ] = await Promise.all([
-      queryOrderTotals(prisma, params.from, params.toExclusive, params),
-      topByUnitsPromise,
-      topByRevenuePromise,
-      lowByUnitsPromise,
-      lowByRevenuePromise,
-      frequentPromise,
-    ]);
+    ] = await runBounded([
+      () => queryOrderTotals(prisma, params.from, params.toExclusive, params),
+      () => topByUnitsPromise(),
+      () => topByRevenuePromise(),
+      () => lowByUnitsPromise(),
+      () => lowByRevenuePromise(),
+      () => frequentPromise(),
+    ] as const);
 
     const mapPerfRow = (r: {
       product_id: string;
@@ -1279,7 +1327,8 @@ export async function getCustomersAnalytics(
     const orderDsSql = buildOrderDataSourceSql(params.dataSource, "o");
     const custDsSql = buildCustomerDataSourceSql(params.dataSource, "c");
 
-    const newVsRetPromise = prisma.$queryRaw<
+    const newVsRetPromise = () =>
+      prisma.$queryRaw<
       Array<{
         bucket_start: Date;
         bucket_end: Date;
@@ -1336,7 +1385,8 @@ export async function getCustomersAnalytics(
       ORDER BY b.bucket_start ASC
     `;
 
-    const acquisitionPromise = prisma.$queryRaw<
+    const acquisitionPromise = () =>
+      prisma.$queryRaw<
       Array<{
         bucket_start: Date;
         bucket_end: Date;
@@ -1373,7 +1423,8 @@ export async function getCustomersAnalytics(
       ORDER BY b.bucket_start ASC
     `;
 
-    const freqPromise = prisma.$queryRaw<
+    const freqPromise = () =>
+      prisma.$queryRaw<
       Array<{
         bucket: string;
         customers: bigint;
@@ -1400,13 +1451,13 @@ export async function getCustomersAnalytics(
       newVsRetRows,
       acquisitionRows,
       freqRows,
-    ] = await Promise.all([
-      queryOrderTotals(prisma, params.from, params.toExclusive, params),
-      queryTotalCustomersAsOf(prisma, params.toExclusive, params),
-      newVsRetPromise,
-      acquisitionPromise,
-      freqPromise,
-    ]);
+    ] = await runBounded([
+      () => queryOrderTotals(prisma, params.from, params.toExclusive, params),
+      () => queryTotalCustomersAsOf(prisma, params.toExclusive, params),
+      () => newVsRetPromise(),
+      () => acquisitionPromise(),
+      () => freqPromise(),
+    ] as const);
 
     const freqMap = new Map<string, number>();
     for (const row of freqRows) {
@@ -1516,7 +1567,8 @@ export async function getInventoryAnalytics(
     const excludedSql = buildExcludedStatusesSql("o");
     const orderDsSql = buildOrderDataSourceSql(params.dataSource, "o");
 
-    const summaryPromise = prisma.$queryRaw<
+    const summaryPromise = () =>
+      prisma.$queryRaw<
       Array<{
         total_products: bigint;
         total_units: bigint;
@@ -1537,7 +1589,8 @@ export async function getInventoryAnalytics(
         ${prodFilterSql}
     `;
 
-    const lowStockPromise = prisma.$queryRaw<
+    const lowStockPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1570,7 +1623,8 @@ export async function getInventoryAnalytics(
       OFFSET ${offset}
     `;
 
-    const outOfStockPromise = prisma.$queryRaw<
+    const outOfStockPromise = () =>
+      prisma.$queryRaw<
       Array<{
         product_id: string;
         sku: string;
@@ -1602,7 +1656,7 @@ export async function getInventoryAnalytics(
       OFFSET ${offset}
     `;
 
-    const cogsPromise = prisma.$queryRaw<Array<{ cogs_paise: bigint }>>`
+    const cogsPromise = () => prisma.$queryRaw<Array<{ cogs_paise: bigint }>>`
       SELECT
         COALESCE(SUM(oi.quantity::bigint * p.cost_price_paise::bigint), 0)::bigint AS cogs_paise
       FROM order_items oi
@@ -1616,7 +1670,8 @@ export async function getInventoryAnalytics(
         ${prodFilterSql}
     `;
 
-    const cogsSourcesPromise = prisma.$queryRaw<Array<{ is_synthetic: boolean }>>`
+    const cogsSourcesPromise = () =>
+      prisma.$queryRaw<Array<{ is_synthetic: boolean }>>`
       SELECT DISTINCT o.is_synthetic
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
@@ -1630,13 +1685,13 @@ export async function getInventoryAnalytics(
     `;
 
     const [summaryRows, lowStockRows, outOfStockRows, cogsRows, cogsSources] =
-      await Promise.all([
-        summaryPromise,
-        lowStockPromise,
-        outOfStockPromise,
-        cogsPromise,
-        cogsSourcesPromise,
-      ]);
+      await runBounded([
+        () => summaryPromise(),
+        () => lowStockPromise(),
+        () => outOfStockPromise(),
+        () => cogsPromise(),
+        () => cogsSourcesPromise(),
+      ] as const);
 
     const s = summaryRows[0];
     const totalProducts = toNumber(s?.total_products);

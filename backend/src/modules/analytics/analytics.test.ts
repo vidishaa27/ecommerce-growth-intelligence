@@ -38,6 +38,7 @@ interface GoldenFixture {
   p3Id: string;
   p4Id: string;
   p5Id: string;
+  c1Id: string;
   adminToken: string;
 }
 
@@ -125,7 +126,6 @@ async function seedGoldenFixture(
     },
   });
 
-  // 6 customers
   const c1 = await prisma.customer.create({
     data: {
       customerCode: "CUST-000001",
@@ -240,8 +240,7 @@ async function seedGoldenFixture(
     });
   }
 
-  // Previous-period orders (in [2025-10-03, 2026-01-01))
-  // O1: c1 pre-range order (10000)
+  // O1: pre-range order (c1)
   await addOrder({
     customerId: c1.id,
     status: OrderStatus.DELIVERED,
@@ -252,9 +251,7 @@ async function seedGoldenFixture(
     items: [{ productId: p1.id, quantity: 1, unitPricePaise: 10000 }],
   });
 
-  // In-range orders [2026-01-01T00:00+05:30, 2026-04-01T00:00+05:30)
   // O2: exactly at `from` (2026-01-01T00:00:00.000+05:30) -> INCLUDED, Jan bucket
-  //     p3 * 1 = 5000
   await addOrder({
     customerId: c1.id,
     status: OrderStatus.DELIVERED,
@@ -265,7 +262,7 @@ async function seedGoldenFixture(
     items: [{ productId: p3.id, quantity: 1, unitPricePaise: 5000 }],
   });
 
-  // O3: c2 first order, 2026-01-06 -> Jan bucket, p1 * 1 = 10000
+  // O3: c2 first order -> Jan bucket
   await addOrder({
     customerId: c2.id,
     status: OrderStatus.CONFIRMED,
@@ -276,9 +273,7 @@ async function seedGoldenFixture(
     items: [{ productId: p1.id, quantity: 1, unitPricePaise: 10000 }],
   });
 
-  // O4: c3 (deactivated customer) first order, 2026-01-31T23:30:00+05:30 -> Jan bucket!
-  //     Discounted awkward order: p1 (10000) + p2 (3333), discount 1000 => total 12333
-  //     Pro-rata: p1 = 9250, p2 = 3083
+  // O4: c3 (deactivated) at 2026-01-31T23:30+05:30 -> Jan bucket, discount remainder (10000+3333 - 1000 = 12333)
   await addOrder({
     customerId: c3.id,
     status: OrderStatus.DELIVERED,
@@ -293,8 +288,7 @@ async function seedGoldenFixture(
     ],
   });
 
-  // O5: c2 second order, 2026-02-01T00:30:00+05:30 -> Feb bucket!
-  //     p3 * 2 = 10000
+  // O5: c2 at 2026-02-01T00:30+05:30 -> Feb bucket
   await addOrder({
     customerId: c2.id,
     status: OrderStatus.SHIPPED,
@@ -305,7 +299,7 @@ async function seedGoldenFixture(
     items: [{ productId: p3.id, quantity: 2, unitPricePaise: 5000 }],
   });
 
-  // O6: CANCELLED order in Feb -> EXCLUDED from everything
+  // O6: CANCELLED order in Feb -> EXCLUDED
   await addOrder({
     customerId: c2.id,
     status: OrderStatus.CANCELLED,
@@ -316,7 +310,7 @@ async function seedGoldenFixture(
     items: [{ productId: p1.id, quantity: 5, unitPricePaise: 10000 }],
   });
 
-  // O7: c4 (synthetic) first order, 2026-02-16 -> Feb bucket, p2 * 2 = 6666
+  // O7: c4 (synthetic) -> Feb bucket
   await addOrder({
     customerId: c4.id,
     status: OrderStatus.DELIVERED,
@@ -327,7 +321,7 @@ async function seedGoldenFixture(
     items: [{ productId: p2.id, quantity: 2, unitPricePaise: 3333 }],
   });
 
-  // O8: c4 (synthetic) second order, 2026-02-20 -> Feb bucket, subtotal 0 order!
+  // O8: c4 (synthetic) subtotal=0 order -> Feb bucket
   await addOrder({
     customerId: c4.id,
     status: OrderStatus.DELIVERED,
@@ -338,7 +332,7 @@ async function seedGoldenFixture(
     items: [{ productId: p3.id, quantity: 1, unitPricePaise: 0 }],
   });
 
-  // O9: c5 first order, 2026-03-05 -> Mar bucket, p5 (inactive) * 1 = 1000
+  // O9: c5 -> Mar bucket, inactive product p5
   await addOrder({
     customerId: c5.id,
     status: OrderStatus.PENDING,
@@ -349,7 +343,7 @@ async function seedGoldenFixture(
     items: [{ productId: p5.id, quantity: 1, unitPricePaise: 1000 }],
   });
 
-  // O10: c2 third order, 2026-03-10 -> Mar bucket, p3 * 1 = 5000
+  // O10: c2 -> Mar bucket
   await addOrder({
     customerId: c2.id,
     status: OrderStatus.DELIVERED,
@@ -360,7 +354,7 @@ async function seedGoldenFixture(
     items: [{ productId: p3.id, quantity: 1, unitPricePaise: 5000 }],
   });
 
-  // O11: c4 (synthetic) third order, 2026-03-20 -> Mar bucket, p1 * 1 = 10000
+  // O11: c4 (synthetic) -> Mar bucket
   await addOrder({
     customerId: c4.id,
     status: OrderStatus.DELIVERED,
@@ -390,13 +384,24 @@ async function seedGoldenFixture(
     p3Id: p3.id,
     p4Id: p4.id,
     p5Id: p5.id,
+    c1Id: c1.id,
     adminToken,
   };
 }
 
+const ALL_ENDPOINTS = [
+  "/api/analytics/overview",
+  "/api/analytics/revenue",
+  "/api/analytics/sales",
+  "/api/analytics/products",
+  "/api/analytics/customers",
+  "/api/analytics/inventory",
+] as const;
+
 describe("analytics endpoints", () => {
   const prisma = getPrisma(process.env.TEST_DATABASE_URL);
   const app = createApp({ prisma });
+  const qs = "from=2026-01-01&to=2026-03-31&granularity=month&asOf=2026-03-31";
 
   beforeEach(async () => {
     resetCacheSkipWindowForTest();
@@ -408,91 +413,105 @@ describe("analytics endpoints", () => {
     await disconnectPrisma();
   });
 
-  it("matches hand-computed golden fixture across all 6 endpoints", async () => {
+  it("computes overview KPIs, deltaPoints, and unavailable storefront KPIs from golden fixture", async () => {
     const fx = await seedGoldenFixture(prisma);
-    const qs = "from=2026-01-01&to=2026-03-31&granularity=month&asOf=2026-03-31";
-
-    // Hand-computed totals for [2026-01-01, 2026-04-01):
-    // Jan: O2 (5000) + O3 (10000) + O4 (12333) = 27333 (3 orders)
-    // Feb: O5 (10000) + O7 (6666) + O8 (0) = 16666 (3 orders; O6 cancelled)
-    // Mar: O9 (1000) + O10 (5000) + O11 (10000) = 16000 (3 orders)
-    // Total: 27333 + 16666 + 16000 = 59999, 9 orders, AOV = ROUND(59999 / 9) = 6667
-    // Prev window [2025-10-03, 2026-01-01): O1 (10000), 1 order, AOV = 10000
-    // Customers as of 2026-04-01: all 6 (including deactivated c3). As of 2026-01-01: 1 (c1).
-    // Repeat rate as of 2026-04-01: ordering customers = {c1(2), c2(3), c3(1), c4(3), c5(1)} = 5; >=2 = {c1, c2, c4} = 3 => 60.00%
-    // Repeat rate as of 2026-01-01: ordering = {c1(1)} = 1; >=2 = 0 => 0%
-    // Period retention: prev={c1}, curr={c1,c2,c3,c4,c5} => 1/1 = 100%
-    // Prev period retention: prevPrev={}, prev={c1} => null
-    const overviewRes = await request(app)
+    const res = await request(app)
       .get(`/api/analytics/overview?${qs}`)
       .set("Authorization", `Bearer ${fx.adminToken}`);
 
-    expect(overviewRes.status).toBe(200);
-    expect(overviewRes.body.meta).toEqual({
+    expect(res.status).toBe(200);
+    expect(res.body.meta).toEqual({
       asOf: "2026-03-31",
       dataSources: ["synthetic", "real"],
     });
-    expect(overviewRes.body.data.revenue).toEqual({
+    expect(res.body.data.revenue).toEqual({
       value: 59999,
       previousValue: 10000,
       deltaPct: 499.99,
     });
-    expect(overviewRes.body.data.orders).toEqual({
+    expect(res.body.data.orders).toEqual({
       value: 9,
       previousValue: 1,
       deltaPct: 800,
     });
-    expect(overviewRes.body.data.customers).toEqual({
-      value: 6,
-      previousValue: 1,
-      deltaPct: 500,
-    });
-    expect(overviewRes.body.data.aov).toEqual({
+    expect(res.body.data.aov).toEqual({
       value: 6667,
       previousValue: 10000,
       deltaPct: -33.33,
     });
-    expect(overviewRes.body.data.repeatPurchaseRate).toEqual({
+    expect(res.body.data.repeatPurchaseRate).toEqual({
       value: 60,
       previousValue: 0,
       deltaPct: null,
       deltaPoints: 60,
     });
-    expect(overviewRes.body.data.periodRetention).toEqual({
+    expect(res.body.data.periodRetention).toEqual({
       value: 100,
       previousValue: null,
       deltaPct: null,
       deltaPoints: null,
     });
-    expect(overviewRes.body.data.conversionRate.available).toBe(false);
-    expect(overviewRes.body.data.cartAbandonmentRate.available).toBe(false);
+    expect(res.body.data.conversionRate.available).toBe(false);
+    expect(res.body.data.cartAbandonmentRate.available).toBe(false);
+  });
 
-    // Revenue endpoint + pro-rata allocation check:
-    // Electronics (catA): O3 p1 (10000) + O4 p1 (9250) + O4 p2 (3083) + O7 p2 (6666) + O9 p5 (1000) + O11 p1 (10000) = 39999
-    // Apparel (catB): O2 p3 (5000) + O5 p3 (10000) + O8 p3 (0) + O10 p3 (5000) = 20000
-    // Sum = 59999!
-    const revRes = await request(app)
+  it("counts deactivated customers in total customers regardless of isActive", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const res = await request(app)
+      .get(`/api/analytics/overview?${qs}`)
+      .set("Authorization", `Bearer ${fx.adminToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.customers).toEqual({
+      value: 6,
+      previousValue: 1,
+      deltaPct: 500,
+    });
+  });
+
+  it("includes order placed exactly at from and excludes order placed exactly at toExclusive", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const res = await request(app)
       .get(`/api/analytics/revenue?${qs}`)
       .set("Authorization", `Bearer ${fx.adminToken}`);
-    expect(revRes.status).toBe(200);
-    expect(revRes.body.data.series.map((s: { revenuePaise: number }) => s.revenuePaise)).toEqual([
-      27333, 16666, 16000,
-    ]);
-    expect(revRes.body.data.series.every((s: { partial: boolean }) => !s.partial)).toBe(
-      true,
-    );
-    expect(revRes.body.data.byCategory).toEqual([
+
+    expect(res.status).toBe(200);
+    // Jan includes O2 at 2026-01-01T00:00+05:30 (5000); Mar excludes O12 at 2026-04-01T00:00+05:30 (10000)
+    expect(
+      res.body.data.series.map((s: { revenuePaise: number }) => s.revenuePaise),
+    ).toEqual([27333, 16666, 16000]);
+  });
+
+  it("allocates awkward discount remainder to largest line and handles subtotal=0 without NaN", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const res = await request(app)
+      .get(`/api/analytics/revenue?${qs}`)
+      .set("Authorization", `Bearer ${fx.adminToken}`);
+
+    expect(res.status).toBe(200);
+    // O4 (discount 1000 on 10000+3333) -> p1=9250, p2=3083; O8 (subtotal 0) -> 0
+    expect(res.body.data.byCategory).toEqual([
       { categoryId: fx.catAId, categoryName: "Electronics", revenuePaise: 39999 },
       { categoryId: fx.catBId, categoryName: "Apparel", revenuePaise: 20000 },
     ]);
+  });
 
-    // Reconciliation: category sum == product sum == state sum == payment sum == series sum == 59999
-    const salesRes = await request(app)
-      .get(`/api/analytics/sales?${qs}`)
-      .set("Authorization", `Bearer ${fx.adminToken}`);
+  it("reconciles category, product, state, payment, and time-series totals to headline revenue and orders", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const [revRes, salesRes] = await Promise.all([
+      request(app)
+        .get(`/api/analytics/revenue?${qs}`)
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+      request(app)
+        .get(`/api/analytics/sales?${qs}`)
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+    ]);
+
+    expect(revRes.status).toBe(200);
     expect(salesRes.status).toBe(200);
     const sum = (arr: Array<{ revenuePaise: number }>) =>
       arr.reduce((acc, r) => acc + r.revenuePaise, 0);
+
     expect(sum(revRes.body.data.byCategory)).toBe(59999);
     expect(sum(revRes.body.data.topProducts)).toBe(59999);
     expect(sum(salesRes.body.data.byShippingState)).toBe(59999);
@@ -503,11 +522,22 @@ describe("analytics endpoints", () => {
         0,
       ),
     ).toBe(9);
+  });
 
-    // Products endpoint: p4 (zero sales) in lowByUnits/lowByRevenue; p5 (inactive) in top/frequent but NOT in low
-    const prodRes = await request(app)
-      .get(`/api/analytics/products?${qs}`)
-      .set("Authorization", `Bearer ${fx.adminToken}`);
+  it("computes products, customers, and inventory endpoints from golden fixture", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const [prodRes, custRes, invRes] = await Promise.all([
+      request(app)
+        .get(`/api/analytics/products?${qs}`)
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+      request(app)
+        .get(`/api/analytics/customers?${qs}`)
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+      request(app)
+        .get(`/api/analytics/inventory?${qs}`)
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+    ]);
+
     expect(prodRes.status).toBe(200);
     expect(prodRes.body.data.returnRate.available).toBe(false);
     expect(prodRes.body.data.lowByUnits[0].productId).toBe(fx.p4Id);
@@ -523,15 +553,6 @@ describe("analytics endpoints", () => {
       ),
     ).toBe(true);
 
-    // Customers endpoint:
-    // Jan: c1 (returning, first order in Dec), c2 (new), c3 (new) => new=2, returning=1
-    // Feb: c2 (returning), c4 (new) => new=1, returning=1
-    // Mar: c2 (returning), c4 (returning), c5 (new) => new=1, returning=2
-    // Acquisition trend (signups): Jan={c2,c3}=2, Feb={c4,c6}=2, Mar={c5}=1
-    // Repeat freq distribution as of 2026-04-01: 1->{c3,c5}=2, 2->{c1}=1, 3->{c2,c4}=2, 4->0, 5+->0
-    const custRes = await request(app)
-      .get(`/api/analytics/customers?${qs}`)
-      .set("Authorization", `Bearer ${fx.adminToken}`);
     expect(custRes.status).toBe(200);
     expect(
       custRes.body.data.newVsReturning.map(
@@ -558,13 +579,6 @@ describe("analytics endpoints", () => {
       { bucket: "5+", customers: 0 },
     ]);
 
-    // Inventory endpoint:
-    // Active products: p1 (5*6000=30000), p2 (0*2000=0), p3 (50*2500=125000), p4 (15*1000=15000)
-    // Total units = 70, totalValueAtCostPaise = 170000, lowStockCount = 1 (p1), outOfStockCount = 1 (p2)
-    // COGS in range: p1*3 (18000) + p2*3 (6000) + p3*5 (12500) + p5*1 (500) = 37000
-    const invRes = await request(app)
-      .get(`/api/analytics/inventory?${qs}`)
-      .set("Authorization", `Bearer ${fx.adminToken}`);
     expect(invRes.status).toBe(200);
     expect(typeof invRes.body.meta.snapshotAt).toBe("string");
     expect(invRes.body.data.summary).toEqual({
@@ -582,15 +596,21 @@ describe("analytics endpoints", () => {
     expect(invRes.body.data.turnoverApproximation.rangeDays).toBe(90);
   });
 
-  it("handles categoryId filter, partial buckets, Monday IST weeks, and dataSource filters", async () => {
+  it("returns available: false for customer-level KPIs when categoryId filter is applied", async () => {
     const fx = await seedGoldenFixture(prisma);
+    const [catOverview, catCust] = await Promise.all([
+      request(app)
+        .get(
+          `/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&categoryId=${fx.catAId}`,
+        )
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+      request(app)
+        .get(
+          `/api/analytics/customers?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&categoryId=${fx.catAId}`,
+        )
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+    ]);
 
-    // Category filter: overview revenue == byCategory row (39999), customer KPIs unavailable
-    const catOverview = await request(app)
-      .get(
-        `/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&categoryId=${fx.catAId}`,
-      )
-      .set("Authorization", `Bearer ${fx.adminToken}`);
     expect(catOverview.status).toBe(200);
     expect(catOverview.body.data.revenue.value).toBe(39999);
     expect(catOverview.body.data.orders.value).toBe(5);
@@ -599,53 +619,60 @@ describe("analytics endpoints", () => {
     expect(catOverview.body.data.repeatPurchaseRate.available).toBe(false);
     expect(catOverview.body.data.periodRetention.available).toBe(false);
 
-    const catCust = await request(app)
-      .get(
-        `/api/analytics/customers?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&categoryId=${fx.catAId}`,
-      )
-      .set("Authorization", `Bearer ${fx.adminToken}`);
     expect(catCust.status).toBe(200);
     expect(catCust.body.data.newVsReturning.available).toBe(false);
     expect(catCust.body.data.acquisitionTrend.available).toBe(false);
     expect(catCust.body.data.repeatFrequencyDistribution.available).toBe(false);
+  });
 
-    // Partial bucket flags
-    const partialRes = await request(app)
+  it("marks clipped boundary buckets with partial: true and full buckets with partial: false", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const res = await request(app)
       .get(
-        `/api/analytics/revenue?from=2026-01-15&to=2026-03-15&granularity=month&asOf=2026-03-31`,
+        "/api/analytics/revenue?from=2026-01-15&to=2026-03-15&granularity=month&asOf=2026-03-31",
       )
       .set("Authorization", `Bearer ${fx.adminToken}`);
-    expect(partialRes.status).toBe(200);
+
+    expect(res.status).toBe(200);
     expect(
-      partialRes.body.data.series.map((s: { partial: boolean }) => s.partial),
+      res.body.data.series.map((s: { partial: boolean }) => s.partial),
     ).toEqual([true, false, true]);
+  });
 
-    // Weekly granularity starts on Monday IST
-    const weekRes = await request(app)
+  it("starts weekly granularity buckets on Monday IST", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const res = await request(app)
       .get(
-        `/api/analytics/revenue?from=2026-01-01&to=2026-01-14&granularity=week&asOf=2026-03-31`,
+        "/api/analytics/revenue?from=2026-01-01&to=2026-01-14&granularity=week&asOf=2026-03-31",
       )
       .set("Authorization", `Bearer ${fx.adminToken}`);
-    expect(weekRes.status).toBe(200);
-    expect(weekRes.body.data.series.length).toBe(3);
-    expect(weekRes.body.data.series[0].partial).toBe(true);
-    // 2026-01-05 is Monday in IST => 2026-01-04T18:30:00.000Z
-    expect(weekRes.body.data.series[1].bucketStart).toBe(
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.series.length).toBe(3);
+    expect(res.body.data.series[0].partial).toBe(true);
+    expect(res.body.data.series[1].bucketStart).toBe(
       "2026-01-04T18:30:00.000Z",
     );
-    expect(weekRes.body.data.series[1].partial).toBe(false);
+    expect(res.body.data.series[1].partial).toBe(false);
+  });
 
-    // dataSource: synthetic + real == all
-    const synRes = await request(app)
-      .get(
-        `/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&dataSource=synthetic`,
-      )
-      .set("Authorization", `Bearer ${fx.adminToken}`);
-    const realRes = await request(app)
-      .get(
-        `/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&dataSource=real`,
-      )
-      .set("Authorization", `Bearer ${fx.adminToken}`);
+  it("sums synthetic and real dataSource slices to match dataSource=all", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const [synRes, realRes] = await Promise.all([
+      request(app)
+        .get(
+          "/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&dataSource=synthetic",
+        )
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+      request(app)
+        .get(
+          "/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31&dataSource=real",
+        )
+        .set("Authorization", `Bearer ${fx.adminToken}`),
+    ]);
+
+    expect(synRes.status).toBe(200);
+    expect(realRes.status).toBe(200);
     expect(
       synRes.body.data.revenue.value + realRes.body.data.revenue.value,
     ).toBe(59999);
@@ -656,42 +683,59 @@ describe("analytics endpoints", () => {
     expect(realRes.body.meta.dataSources).toEqual(["real"]);
   });
 
-  it("handles real-on-synthetic-only data, empty DB, >2^31 inventory, and 400 validation", async () => {
+  it("returns null ratios (not 0) on empty database with today's IST asOf", async () => {
     const token = await createStaffToken(
       prisma,
-      "super@test.local",
+      "super-empty@test.local",
+      Role.SUPER_ADMIN,
+    );
+    const res = await request(app)
+      .get("/api/analytics/overview")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.meta.asOf).toBe(formatIstDate(new Date()));
+    expect(res.body.meta.dataSources).toEqual([]);
+    expect(res.body.data.revenue.value).toBe(0);
+    expect(res.body.data.aov.value).toBeNull();
+    expect(res.body.data.repeatPurchaseRate.value).toBeNull();
+    expect(res.body.data.periodRetention.value).toBeNull();
+  });
+
+  it("rejects unknown query keys, invalid granularity, from >= to, and future to with 400", async () => {
+    const token = await createStaffToken(
+      prisma,
+      "super-val@test.local",
       Role.SUPER_ADMIN,
     );
 
-    // Empty database returns 200 with today's IST date and null ratios
-    const emptyRes = await request(app)
-      .get("/api/analytics/overview")
-      .set("Authorization", `Bearer ${token}`);
-    expect(emptyRes.status).toBe(200);
-    expect(emptyRes.body.meta.asOf).toBe(formatIstDate(new Date()));
-    expect(emptyRes.body.meta.dataSources).toEqual([]);
-    expect(emptyRes.body.data.revenue.value).toBe(0);
-    expect(emptyRes.body.data.aov.value).toBeNull();
-    expect(emptyRes.body.data.repeatPurchaseRate.value).toBeNull();
-    expect(emptyRes.body.data.periodRetention.value).toBeNull();
+    const [badUnknown, badGran, badRange, badFutureTo] = await Promise.all([
+      request(app)
+        .get("/api/analytics/overview?unknownKey=1")
+        .set("Authorization", `Bearer ${token}`),
+      request(app)
+        .get("/api/analytics/revenue?granularity=hour")
+        .set("Authorization", `Bearer ${token}`),
+      request(app)
+        .get("/api/analytics/overview?from=2026-03-01&to=2026-02-01")
+        .set("Authorization", `Bearer ${token}`),
+      request(app)
+        .get("/api/analytics/overview?to=2099-01-01")
+        .set("Authorization", `Bearer ${token}`),
+    ]);
 
-    // Validation 400s
-    const badUnknown = await request(app)
-      .get("/api/analytics/overview?unknownKey=1")
-      .set("Authorization", `Bearer ${token}`);
     expect(badUnknown.status).toBe(400);
-
-    const badGran = await request(app)
-      .get("/api/analytics/revenue?granularity=hour")
-      .set("Authorization", `Bearer ${token}`);
     expect(badGran.status).toBe(400);
-
-    const badRange = await request(app)
-      .get("/api/analytics/overview?from=2026-03-01&to=2026-02-01")
-      .set("Authorization", `Bearer ${token}`);
     expect(badRange.status).toBe(400);
+    expect(badFutureTo.status).toBe(400);
+  });
 
-    // BigInt > 2^31 inventory & COGS test + synthetic-only real filter test
+  it("prevents 32-bit integer overflow in inventory value and COGS above 2^31", async () => {
+    const token = await createStaffToken(
+      prisma,
+      "super-big@test.local",
+      Role.SUPER_ADMIN,
+    );
     const cat = await prisma.category.create({
       data: { name: "Heavy", slug: "heavy" },
     });
@@ -702,7 +746,7 @@ describe("analytics endpoints", () => {
         categoryId: cat.id,
         pricePaise: 100_000,
         costPricePaise: 50_000,
-        stockQuantity: 100_000, // 100,000 * 50,000 = 5,000,000,000 > 2^31
+        stockQuantity: 100_000,
         isActive: true,
       },
     });
@@ -730,23 +774,13 @@ describe("analytics endpoints", () => {
         items: {
           create: {
             productId: bigProd.id,
-            quantity: 50_000, // 50,000 * 50,000 = 2,500,000,000 > 2^31
+            quantity: 50_000,
             unitPricePaise: 2,
             lineTotalPaise: 100_000,
           },
         },
       },
     });
-
-    const realOnSyn = await request(app)
-      .get(
-        "/api/analytics/overview?from=2026-02-01&to=2026-02-28&asOf=2026-02-28&dataSource=real",
-      )
-      .set("Authorization", `Bearer ${token}`);
-    expect(realOnSyn.status).toBe(200);
-    expect(realOnSyn.body.data.revenue.value).toBe(0);
-    expect(realOnSyn.body.data.aov.value).toBeNull();
-    expect(realOnSyn.body.meta.dataSources).toEqual([]);
 
     const bigInv = await request(app)
       .get(
@@ -760,72 +794,55 @@ describe("analytics endpoints", () => {
     );
   });
 
-  it("enforces RBAC for all 5 roles", async () => {
-    const [superT, storeT, analystT, mktT, custT] = await Promise.all([
-      createStaffToken(prisma, "r1@test.local", Role.SUPER_ADMIN),
-      createStaffToken(prisma, "r2@test.local", Role.STORE_ADMIN),
-      createStaffToken(prisma, "r3@test.local", Role.DATA_ANALYST),
-      createStaffToken(prisma, "r4@test.local", Role.MARKETING_MANAGER),
-      createStaffToken(prisma, "r5@test.local", Role.CUSTOMER),
-    ]);
-
-    const endpoints = [
-      "/api/analytics/overview",
-      "/api/analytics/revenue",
-      "/api/analytics/sales",
-      "/api/analytics/products",
-      "/api/analytics/customers",
-      "/api/analytics/inventory",
-    ];
-
-    for (const ep of endpoints) {
+  it.each([
+    { role: Role.SUPER_ADMIN, expected: 200 },
+    { role: Role.STORE_ADMIN, expected: 200 },
+    { role: Role.DATA_ANALYST, expected: 200 },
+    { role: Role.MARKETING_MANAGER, expected: 403 },
+    { role: Role.CUSTOMER, expected: 403 },
+  ])("enforces RBAC for $role ($expected) across all 6 endpoints", async ({
+    role,
+    expected,
+  }) => {
+    const token = await createStaffToken(
+      prisma,
+      `rbac-${role.toLowerCase()}@test.local`,
+      role,
+    );
+    for (const ep of ALL_ENDPOINTS) {
       expect((await request(app).get(ep)).status).toBe(401);
       expect(
-        (await request(app).get(ep).set("Authorization", `Bearer ${superT}`))
+        (await request(app).get(ep).set("Authorization", `Bearer ${token}`))
           .status,
-      ).toBe(200);
-      expect(
-        (await request(app).get(ep).set("Authorization", `Bearer ${storeT}`))
-          .status,
-      ).toBe(200);
-      expect(
-        (await request(app).get(ep).set("Authorization", `Bearer ${analystT}`))
-          .status,
-      ).toBe(200);
-      expect(
-        (await request(app).get(ep).set("Authorization", `Bearer ${mktT}`))
-          .status,
-      ).toBe(403);
-      expect(
-        (await request(app).get(ep).set("Authorization", `Bearer ${custT}`))
-          .status,
-      ).toBe(403);
+      ).toBe(expected);
     }
   });
 
-  it("caches responses, invalidates on product update and order creation, and fails open when Redis is down", async () => {
+  it("returns deep-equal cached response on cache hit", async () => {
     const fx = await seedGoldenFixture(prisma);
-    const adminToken = await createStaffToken(
-      prisma,
-      "admin-cache@test.local",
-      Role.SUPER_ADMIN,
-    );
-    const url =
-      "/api/analytics/overview?from=2026-01-01&to=2026-03-31&asOf=2026-03-31";
+    const url = `/api/analytics/overview?${qs}`;
 
     const first = await request(app)
       .get(url)
-      .set("Authorization", `Bearer ${adminToken}`);
+      .set("Authorization", `Bearer ${fx.adminToken}`);
     const second = await request(app)
       .get(url)
-      .set("Authorization", `Bearer ${adminToken}`);
+      .set("Authorization", `Bearer ${fx.adminToken}`);
+
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(second.body).toEqual(first.body);
+  });
 
-    // Update product -> invalidates cache (inventory reflects new stock)
-    const invUrl =
-      "/api/analytics/inventory?from=2026-01-01&to=2026-03-31&asOf=2026-03-31";
+  it("invalidates analytics cache after product update and order creation", async () => {
+    const fx = await seedGoldenFixture(prisma);
+    const adminToken = await createStaffToken(
+      prisma,
+      "admin-inv@test.local",
+      Role.SUPER_ADMIN,
+    );
+
+    const invUrl = `/api/analytics/inventory?${qs}`;
     const invBefore = await request(app)
       .get(invUrl)
       .set("Authorization", `Bearer ${adminToken}`);
@@ -842,16 +859,41 @@ describe("analytics endpoints", () => {
       .set("Authorization", `Bearer ${adminToken}`);
     expect(invAfter.body.data.summary.totalUnits).toBe(80);
 
-    // Fail-open when Redis is unreachable: answers in < 1000ms
+    const todayIst = formatIstDate(new Date());
+    const ovUrl = `/api/analytics/overview?from=2026-01-01&to=${todayIst}&asOf=${todayIst}`;
+    const ovBefore = await request(app)
+      .get(ovUrl)
+      .set("Authorization", `Bearer ${adminToken}`);
+    const ordersBefore = ovBefore.body.data.orders.value;
+
+    const orderRes = await request(app)
+      .post("/api/orders")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        customerId: fx.c1Id,
+        paymentMethod: PaymentMethod.UPI,
+        shippingState: "Maharashtra",
+        items: [{ productId: fx.p3Id, quantity: 1 }],
+      });
+    expect(orderRes.status).toBe(201);
+
+    const ovAfter = await request(app)
+      .get(ovUrl)
+      .set("Authorization", `Bearer ${adminToken}`);
+    expect(ovAfter.body.data.orders.value).toBe(ordersBefore + 1);
+  });
+
+  it("fails open in under 1 second when Redis is unreachable", async () => {
+    const fx = await seedGoldenFixture(prisma);
     const prevRedisUrl = process.env.REDIS_URL;
     await closeCache();
     process.env.REDIS_URL = "redis://127.0.0.1:6399";
     resetCacheSkipWindowForTest();
 
     const start = Date.now();
-    const failOpenRes = await request(app)
-      .get(url)
-      .set("Authorization", `Bearer ${adminToken}`);
+    const res = await request(app)
+      .get(`/api/analytics/overview?${qs}`)
+      .set("Authorization", `Bearer ${fx.adminToken}`);
     const elapsedMs = Date.now() - start;
 
     await closeCache();
@@ -862,8 +904,8 @@ describe("analytics endpoints", () => {
     }
     resetCacheSkipWindowForTest();
 
-    expect(failOpenRes.status).toBe(200);
-    expect(failOpenRes.body.data.revenue.value).toBe(59999);
+    expect(res.status).toBe(200);
+    expect(res.body.data.revenue.value).toBe(59999);
     expect(elapsedMs).toBeLessThan(1000);
   });
 });

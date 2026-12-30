@@ -25,7 +25,30 @@ const envSchema = authEnvSchema.extend({
     .string()
     .url("REDIS_URL must be a valid URL")
     .optional(),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
+  DB_POOL_CONNECTION_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(500)
+    .max(60_000)
+    .default(5_000),
 });
+
+const poolEnvSchema = z.object({
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
+  DB_POOL_CONNECTION_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(500)
+    .max(60_000)
+    .default(5_000),
+});
+
+export type PoolEnv = z.infer<typeof poolEnvSchema>;
+
+export function parsePoolEnv(source: NodeJS.ProcessEnv = process.env): PoolEnv {
+  return poolEnvSchema.parse(source);
+}
 
 export type AuthEnv = z.infer<typeof authEnvSchema>;
 export type Env = z.infer<typeof envSchema>;
